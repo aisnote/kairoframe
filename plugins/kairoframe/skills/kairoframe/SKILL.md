@@ -128,10 +128,37 @@ alpha). Everything is composited in memory and encoded once.
   frame's time, so its animation is exact; `init_script` runs before the page's own scripts (seed localStorage, set
   flags), and the page counts from 0 once `ready_selector` exists and the fonts are loaded.
 - `video` layers are decoded natively: `crop`, then `resize`, then an optional grayscale `mask` PNG; `x`, `y` place them.
-- The output is **picture only**. The timing file gives each segment's start frame; to add sound, put the film in an
+- The output is **picture only** (unless pages record sound and `--mux-audio` is given). The timing file gives each
+  segment's start frame; to add sound, put the film in an
   HTML project as a `<video>` with `<audio>` beside it, or mux a sound track with ffmpeg
   (`ffmpeg -i film.mp4 -i sound.m4a -c:v copy -c:a aac -shortest out.mp4`).
 - `--dry-run` checks the spec and writes the timing file without rendering.
+
+### Live pages: games, three.js / WebGL decks, apps that wait for clicks
+
+Read the page's code first: find how it signals it is ready (a global like `window.ready`, an element), whether it has
+an auto-play mode or a `next()` function, and whether it makes sound with Web Audio. Then, on its `page` layer:
+
+- `"ready_when": "window.ready === true"`: time 0 is when the expression is truthy (with or instead of `ready_selector`).
+- `"preload_clock": "running"`: for a page that shows a loading bar or warms up on animation frames before it is ready
+  (otherwise it never gets ready: the error then says it has animation frames waiting). Its ready moment becomes t = 0.
+- `"stepping"`: `"auto"` (default) tests whether the page can be drawn by jumping to frames; a page that sums up per-frame
+  time (physics, easing, a clamped dt) is then drawn by one browser stepping through every frame. Slower, never wrong.
+  Render such pages at 60 fps when they lower their own quality on slow frames.
+- `"audio": "capture"`: records the page's Web Audio sound in step with the frames into
+  `<output>.<segment>.page-audio.wav` (named in the timing file). `--mux-audio` puts it into the film.
+- `"actions"`: input at given times, sent as real input before the frame's picture: `{"t": 4, "click": {"x": 960, "y": 540}}`,
+  `{"click": {"selector": "#next"}}`, `{"key": "ArrowRight"}`, `{"type": "hello"}`,
+  `{"drag": {"from": [x, y], "to": [x, y], "duration": 0.5}}`, `{"scroll": {"dy": 600}}`, `{"eval": "deck.next()"}`.
+  For a deck driven by narration, put one action at the start of each spoken beat. The report says which actions changed
+  nothing on screen.
+
+```json
+{ "type": "page", "root": "C:/work/deck", "entry": "deck.html", "duration": 491,
+  "ready_when": "window.ready === true",
+  "preload_clock": "running", "audio": "capture",
+  "actions": [ { "t": 0, "eval": "window.__deck.setAuto(true)" } ] }
+```
 
 ## 7. Recreating an existing video as HTML
 
